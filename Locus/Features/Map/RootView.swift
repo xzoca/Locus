@@ -26,7 +26,7 @@ struct RootView: View {
         .sheet(isPresented: $showPlaces) {
             PlacesView()
         }
-        .alert("Locus", isPresented: Binding(
+        .alert("Drift", isPresented: Binding(
             get: { session.lastError != nil },
             set: { if !$0 { session.lastError = nil } }
         )) {
@@ -41,18 +41,22 @@ struct StatusBarView: View {
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.scenePhase) private var scenePhase
 
-    @State private var tunnelConnected = LocalDevVPN.isConnected
+    @State private var tunnelConnected = TunnelStatus.isConnected
+    @State private var restoredFlash = false
 
     private enum Display {
         case notSpoofing
-        case connectVPN
+        case connectTunnel
         case status(String)
     }
 
     private var display: Display {
+        if restoredFlash {
+            return .status("Location restored")
+        }
         switch session.status {
         case .idle:
-            return tunnelConnected ? .notSpoofing : .connectVPN
+            return tunnelConnected ? .notSpoofing : .connectTunnel
         case .connecting:
             return .status("Connecting…")
         case .active:
@@ -68,14 +72,14 @@ struct StatusBarView: View {
         switch display {
         case .notSpoofing:
             return Color.primary.opacity(0.55)
-        case .connectVPN:
-            return LocusTheme.statusWarn
+        case .connectTunnel:
+            return DriftTheme.accent
         case .status:
             switch session.status {
-            case .active: return LocusTheme.statusGood
-            case .connecting, .reconnecting: return LocusTheme.statusWarn
-            case .dropped: return LocusTheme.statusBad
-            case .idle: return Color.primary.opacity(0.55)
+            case .active: return DriftTheme.statusGood
+            case .connecting, .reconnecting: return DriftTheme.statusWarn
+            case .dropped: return DriftTheme.statusBad
+            case .idle: return restoredFlash ? DriftTheme.statusGood : Color.primary.opacity(0.55)
             }
         }
     }
@@ -83,40 +87,38 @@ struct StatusBarView: View {
     private var title: String {
         switch display {
         case .notSpoofing: return "Not Spoofing"
-        case .connectVPN: return "Connect LocalDevVPN"
+        case .connectTunnel: return "Enable Clash Mi"
         case .status(let text): return text
         }
     }
 
     var body: some View {
-        Group {
-            if case .connectVPN = display {
-                Button(action: LocalDevVPN.openOrInstall) {
-                    statusContent
-                }
-                .buttonStyle(.plain)
-            } else {
-                statusContent
+        statusContent
+            .onAppear { refreshTunnel() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { refreshTunnel() }
             }
-        }
-        .onAppear { refreshTunnel() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { refreshTunnel() }
-        }
-        .onChange(of: session.status) { _, _ in
-            refreshTunnel()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .NEVPNStatusDidChange)) { _ in
-            // LocalDevVPN connection changes show up here even though we don’t own the VPN.
-            refreshTunnel()
-        }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            .onChange(of: session.status) { _, _ in
                 refreshTunnel()
             }
-        }
+            .onChange(of: session.lastRestoredAt) { _, newValue in
+                guard newValue != nil else { return }
+                restoredFlash = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                    restoredFlash = false
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NEVPNStatusDidChange)) { _ in
+                // Clash Mi connection changes show up here even though we don't own the VPN.
+                refreshTunnel()
+            }
+            .task(id: scenePhase) {
+                guard scenePhase == .active else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    refreshTunnel()
+                }
+            }
     }
 
     private var statusContent: some View {
@@ -132,10 +134,10 @@ struct StatusBarView: View {
 
             Spacer(minLength: 8)
 
-            if case .connectVPN = display {
+            if case .connectTunnel = display {
                 Image(systemName: "lock.shield.fill")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(LocusTheme.accent)
+                    .foregroundStyle(DriftTheme.accent)
             } else if case .active = session.status, let sim = session.simulated {
                 Text(String(format: "%.4f, %.4f", sim.latitude, sim.longitude))
                     .font(.caption.monospaced())
@@ -146,12 +148,12 @@ struct StatusBarView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .locusGlass(.clear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .driftGlass(.clear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func refreshTunnel() {
-        tunnelConnected = LocalDevVPN.isConnected
+        tunnelConnected = TunnelStatus.isConnected
     }
 }
 
@@ -160,6 +162,8 @@ struct BottomControlsView: View {
     @EnvironmentObject private var pairing: PairingStore
     @Binding var showSettings: Bool
     @Binding var showPlaces: Bool
+
+    @State private var showSpeedSheet = false
 
     private let trayShape = RoundedRectangle(cornerRadius: 28, style: .continuous)
 
@@ -173,31 +177,27 @@ struct BottomControlsView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
 
-            HStack(spacing: 8) {
+            // Modes + speed dial
+            HStack(spacing: 5) {
                 ForEach(TravelMode.allCases) { mode in
-                    let selected = session.travelMode == mode
-                    Button {
-                        session.travelMode = mode
-                    } label: {
-                        Image(systemName: mode.icon)
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(selected ? .black : .primary)
-                            .frame(width: 44, height: 40)
-                            .background(
-                                Capsule().fill(selected ? LocusTheme.accent : Color.primary.opacity(0.08))
-                            )
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
+                    modeChip(mode)
                 }
                 Spacer(minLength: 0)
+                speedChip
             }
 
-            HStack(spacing: 10) {
-                trayIcon("gearshape.fill") { showSettings = true }
-                trayIcon("star.fill") { showPlaces = true }
+            HStack(spacing: 8) {
+                trayIcon("gearshape.fill") {
+                    Haptics.tap(.light)
+                    showSettings = true
+                }
+                trayIcon("star.fill") {
+                    Haptics.tap(.light)
+                    showPlaces = true
+                }
 
                 Button {
+                    Haptics.tap(.light)
                     if session.joystickActive {
                         session.stopJoystick()
                     } else {
@@ -214,52 +214,124 @@ struct BottomControlsView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
                     .background(
-                        Capsule().fill(session.joystickActive ? LocusTheme.accentSecondary : Color.primary.opacity(0.08))
+                        Capsule().fill(session.joystickActive ? DriftTheme.accent : Color.primary.opacity(0.08))
                     )
                     .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
 
-                if session.isSpoofing {
-                    Button {
-                        session.stop(pairing: pairing)
-                    } label: {
-                        Text("Stop")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(minWidth: 72)
-                            .padding(.vertical, 12)
-                            .padding(.horizontal, 8)
-                            .background(Capsule().fill(LocusTheme.danger))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Button {
-                        guard let pin = session.pin else {
-                            session.lastError = "Tap the map to drop a pin first."
-                            return
-                        }
-                        session.teleport(to: pin, pairing: pairing)
-                    } label: {
-                        Text("Teleport")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.black)
-                            .frame(minWidth: 96)
-                            .padding(.vertical, 12)
-                            .padding(.horizontal, 10)
-                            .background(Capsule().fill(LocusTheme.accent))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(session.isBusy)
-                }
+                Spacer(minLength: 0)
             }
+
+            primaryRow
         }
         .padding(14)
-        .locusGlass(.regular, in: trayShape)
+        .driftGlass(.regular, in: trayShape)
         // Whole tray absorbs taps so near-misses don't fall through to the map.
         .contentShape(trayShape)
+        .sheet(isPresented: $showSpeedSheet) {
+            SpeedSheet()
+                .presentationDetents([.medium, .large])
+        }
+    }
+
+    private var primaryRow: some View {
+        HStack(spacing: 10) {
+            if session.isSpoofing {
+                Button {
+                    Haptics.tap(.medium)
+                    teleport()
+                } label: {
+                    Label("Teleport", systemImage: "paperplane.fill")
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .background(Capsule().fill(DriftTheme.accent))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressableButtonStyle())
+                .disabled(session.isBusy)
+
+                Button {
+                    Haptics.success()
+                    session.stop(pairing: pairing)
+                } label: {
+                    Label("End Session", systemImage: "location.slash.fill")
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .background(Capsule().fill(DriftTheme.danger))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressableButtonStyle())
+            } else {
+                Button {
+                    Haptics.tap(.medium)
+                    teleport()
+                } label: {
+                    Label("Teleport", systemImage: "paperplane.fill")
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .background(Capsule().fill(DriftTheme.accent))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressableButtonStyle())
+                .disabled(session.isBusy)
+            }
+        }
+    }
+
+    private func teleport() {
+        guard let pin = session.pin else {
+            session.lastError = "Tap the map to drop a pin first."
+            return
+        }
+        session.teleport(to: pin, pairing: pairing)
+    }
+
+    private func modeChip(_ mode: TravelMode) -> some View {
+        let selected = session.travelMode == mode
+        return Button {
+            Haptics.tap(.light)
+            session.travelMode = mode
+        } label: {
+            Image(systemName: mode.icon)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(selected ? .black : .primary)
+                .frame(width: 38, height: 40)
+                .background(
+                    Capsule().fill(selected ? DriftTheme.accent : Color.primary.opacity(0.08))
+                )
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressableButtonStyle())
+        .accessibilityLabel(mode.title)
+    }
+
+    private var speedChip: some View {
+        Button {
+            Haptics.tap(.light)
+            showSpeedSheet = true
+        } label: {
+            Image(systemName: "speedometer")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(session.customSpeed != nil || session.speedMultiplier != 1.0 ? .black : .primary)
+                .frame(width: 38, height: 40)
+                .background(
+                    Capsule().fill(
+                        session.customSpeed != nil || session.speedMultiplier != 1.0
+                            ? DriftTheme.accent
+                            : Color.primary.opacity(0.08)
+                    )
+                )
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressableButtonStyle())
+        .accessibilityLabel("Speed control")
     }
 
     private func trayIcon(_ systemName: String, action: @escaping () -> Void) -> some View {
@@ -287,7 +359,7 @@ struct IconButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .locusGlass(.interactive, in: Circle())
+        .driftGlass(.interactive, in: Circle())
         .foregroundStyle(.primary)
     }
 }

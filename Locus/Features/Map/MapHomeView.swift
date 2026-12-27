@@ -86,21 +86,21 @@ struct MapHomeView: View {
                         }
                     }
                     if let sim = session.simulated {
-                        Annotation("Spoof", coordinate: sim) {
+                        Annotation("Drift", coordinate: sim) {
                             ZStack {
-                                Circle().fill(LocusTheme.accent.opacity(0.25)).frame(width: 44, height: 44)
-                                Circle().fill(LocusTheme.accent).frame(width: 14, height: 14)
+                                Circle().fill(DriftTheme.accent.opacity(0.25)).frame(width: 44, height: 44)
+                                Circle().fill(DriftTheme.accent).frame(width: 14, height: 14)
                                     .overlay(Circle().stroke(.white, lineWidth: 2))
                             }
                         }
                     }
                     if routeCoords.count > 1 {
                         MapPolyline(coordinates: routeCoords)
-                            .stroke(LocusTheme.accent, lineWidth: 5)
+                            .stroke(DriftTheme.accent, lineWidth: 5)
                     }
                     if drawnPath.count > 1 {
                         MapPolyline(coordinates: drawnPath)
-                            .stroke(LocusTheme.accentSecondary, style: StrokeStyle(lineWidth: 4, dash: [6, 4]))
+                            .stroke(DriftTheme.accentSecondary, style: StrokeStyle(lineWidth: 4, dash: [6, 4]))
                     }
                 }
                 .mapStyle(mapStyle)
@@ -122,7 +122,7 @@ struct MapHomeView: View {
         .onChange(of: session.pin?.latitude) { _, newValue in
             if newValue == nil { pinSelected = false }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .locusImportGPX)) { note in
+        .onReceive(NotificationCenter.default.publisher(for: .driftImportGPX)) { note in
             guard let url = note.object as? URL else { return }
             importGPX(url)
         }
@@ -136,7 +136,7 @@ struct MapHomeView: View {
                 start: $routeStart,
                 end: $routeEnd,
                 isRouting: $isRouting,
-                onBuild: buildRoadRoute,
+                onBuild: buildRoute,
                 onPlay: playRoute,
                 onImportGPX: { showGPXImporter = true },
                 onExportGPX: exportGPX,
@@ -214,11 +214,11 @@ struct MapHomeView: View {
                 }
                 .font(.subheadline.weight(.semibold))
                 .buttonStyle(.plain)
-                .foregroundStyle(LocusTheme.accent)
+                .foregroundStyle(DriftTheme.accent)
             }
         }
         .padding(12)
-        .locusGlass(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .driftGlass(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
@@ -243,7 +243,7 @@ struct MapHomeView: View {
                 Divider().opacity(0.3)
             }
         }
-        .locusGlass(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .driftGlass(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
@@ -259,7 +259,7 @@ struct MapHomeView: View {
                 drawMode.toggle()
                 if !drawMode { drawnPath.removeAll() }
             }
-            .foregroundStyle(drawMode ? LocusTheme.accentSecondary : .primary)
+            .foregroundStyle(drawMode ? DriftTheme.accentSecondary : .primary)
 
             if session.pin != nil {
                 chromeIconButton("star.circle") {
@@ -271,7 +271,7 @@ struct MapHomeView: View {
             }
         }
         .padding(6)
-        .locusGlass(.clear, in: Capsule())
+        .driftGlass(.clear, in: Capsule())
         .contentShape(Capsule())
     }
 
@@ -286,7 +286,7 @@ struct MapHomeView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .locusGlass(.interactive, in: Circle())
+        .driftGlass(.interactive, in: Circle())
         .foregroundStyle(.primary)
         .contentShape(Circle())
         .accessibilityLabel("Current location")
@@ -354,7 +354,7 @@ struct MapHomeView: View {
         }
     }
 
-    private func buildRoadRoute() {
+    private func buildRoute() {
         guard let start = routeStart ?? session.simulated ?? session.pin,
               let end = routeEnd else {
             session.lastError = "Set a route start and end."
@@ -363,7 +363,13 @@ struct MapHomeView: View {
         isRouting = true
         Task {
             do {
-                let coords = try await RouteBuilder.roadRoute(from: start, to: end, mode: session.travelMode)
+                let coords: [CLLocationCoordinate2D]
+                if session.travelMode == .plane {
+                    // Flights don't follow roads — straight line between the points.
+                    coords = RouteBuilder.directRoute(from: start, to: end)
+                } else {
+                    coords = try await RouteBuilder.roadRoute(from: start, to: end, mode: session.travelMode)
+                }
                 await MainActor.run {
                     routeCoords = coords
                     isRouting = false
@@ -407,7 +413,7 @@ struct MapHomeView: View {
             return
         }
         let gpx = GPXCodec.export(path)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Locus-Route.gpx")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Drift-Route.gpx")
         do {
             try gpx.data(using: .utf8)?.write(to: url)
             let av = UIActivityViewController(activityItems: [url], applicationActivities: nil)
