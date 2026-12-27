@@ -17,7 +17,7 @@ struct RoutePlannerSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Road route") {
+                Section {
                     Button("Use current pin / spoof as start") {
                         start = session.simulated ?? session.pin
                     }
@@ -30,13 +30,19 @@ struct RoutePlannerSheet: View {
                     LabeledContent("End") {
                         Text(coordText(end)).font(.caption.monospaced())
                     }
+                    LabeledContent("Mode") {
+                        Text(session.travelMode.title)
+                    }
+                    LabeledContent("Speed") {
+                        Text(speedText).font(.caption.monospaced())
+                    }
                     Button {
                         onBuild()
                     } label: {
                         if isRouting {
                             ProgressView()
                         } else {
-                            Label("Build walk/drive route on roads", systemImage: "road.lanes")
+                            Label(session.travelMode == .plane ? "Build direct flight line" : "Build route on roads", systemImage: "road.lanes")
                         }
                     }
                     .disabled(isRouting)
@@ -60,7 +66,7 @@ struct RoutePlannerSheet: View {
                 }
 
                 Section {
-                    Text("Routes follow Apple Maps roads/footpaths for the selected travel mode. Speed gets light random variation so motion looks less robotic.")
+                    Text("Routes follow Apple Maps roads for the selected mode — planes fly a straight line instead. Speed comes from the speedometer chip in the tray; turn it mid-route and it applies on the next leg.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -72,6 +78,11 @@ struct RoutePlannerSheet: View {
                 }
             }
         }
+    }
+
+    private var speedText: String {
+        let value = session.speedUnit.fromMPS(session.effectiveSpeed)
+        return String(format: "%.1f %@", value, session.speedUnit.label)
     }
 
     private func coordText(_ c: CLLocationCoordinate2D?) -> String {
