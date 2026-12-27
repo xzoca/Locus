@@ -1,8 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// First-run walkthrough: welcome → pairing → LocalDevVPN → map.
-/// Skipped when `SetupGate.isComplete` (see `LocusApp`).
+/// First-run walkthrough: welcome → pairing → Clash Mi tunnel → map.
+/// Skipped when `SetupGate.isComplete` (see `DriftApp`).
 struct SetupFlowView: View {
     @EnvironmentObject private var pairing: PairingStore
     @EnvironmentObject private var session: SpoofSession
@@ -12,13 +12,14 @@ struct SetupFlowView: View {
     @State private var step: Step
     @State private var appear = false
     @State private var showImporter = false
-    @State private var localDevVPNInstalled = LocalDevVPN.isInstalled
-    @Environment(\.scenePhase) private var scenePhase
+
+    /// Community loopback profile: routes 10.7.0.1 back into the iPhone itself.
+    static let clashMiProfileURL = "https://raw.githubusercontent.com/tom-snow/Sidestore-ClashMi/master/profile_full.yaml"
 
     enum Step: Int, CaseIterable {
         case welcome
         case pairing
-        case vpn
+        case tunnel
     }
 
     init(initialStep: Step = .welcome, onFinished: @escaping () -> Void) {
@@ -46,8 +47,8 @@ struct SetupFlowView: View {
                         welcomePage
                     case .pairing:
                         pairingPage
-                    case .vpn:
-                        vpnPage
+                    case .tunnel:
+                        tunnelPage
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -63,22 +64,11 @@ struct SetupFlowView: View {
         .animation(.spring(response: 0.45, dampingFraction: 0.86), value: step)
         .onAppear {
             withAnimation(.easeOut(duration: 0.7)) { appear = true }
-            localDevVPNInstalled = LocalDevVPN.isInstalled
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                localDevVPNInstalled = LocalDevVPN.isInstalled
-            }
-        }
-        .onChange(of: step) { _, newStep in
-            if newStep == .vpn {
-                localDevVPNInstalled = LocalDevVPN.isInstalled
-            }
         }
         .onChange(of: pairing.hasPairingFile) { _, hasFile in
             if hasFile, step == .welcome || step == .pairing {
                 SetupGate.markInProgress()
-                withAnimation { step = .vpn }
+                withAnimation { step = .tunnel }
             }
         }
         .sheet(isPresented: $showImporter) {
@@ -87,7 +77,7 @@ struct SetupFlowView: View {
                     showImporter = false
                     do {
                         try pairing.importPairing(from: url)
-                        withAnimation { step = .vpn }
+                        withAnimation { step = .tunnel }
                     } catch {
                         session.lastError = error.localizedDescription
                     }
@@ -96,7 +86,7 @@ struct SetupFlowView: View {
             )
             .ignoresSafeArea()
         }
-        .alert("Locus", isPresented: Binding(
+        .alert("Drift", isPresented: Binding(
             get: { session.lastError != nil },
             set: { if !$0 { session.lastError = nil } }
         )) {
@@ -112,10 +102,10 @@ struct SetupFlowView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            // Soft map-adjacent atmosphere (no flat fill).
+            // Soft ember atmosphere (no flat fill).
             RadialGradient(
                 colors: [
-                    LocusTheme.accent.opacity(0.22),
+                    DriftTheme.accent.opacity(0.16),
                     Color.clear
                 ],
                 center: .topTrailing,
@@ -126,7 +116,7 @@ struct SetupFlowView: View {
 
             RadialGradient(
                 colors: [
-                    Color(red: 0.12, green: 0.18, blue: 0.28).opacity(0.9),
+                    Color.white.opacity(0.05),
                     Color.clear
                 ],
                 center: .bottomLeading,
@@ -158,7 +148,7 @@ struct SetupFlowView: View {
         HStack(spacing: 8) {
             ForEach(Step.allCases, id: \.rawValue) { s in
                 Capsule()
-                    .fill(s.rawValue <= step.rawValue ? LocusTheme.accent : Color.white.opacity(0.12))
+                    .fill(s.rawValue <= step.rawValue ? DriftTheme.accent : Color.white.opacity(0.12))
                     .frame(height: 3)
                     .frame(maxWidth: .infinity)
             }
@@ -176,17 +166,17 @@ struct SetupFlowView: View {
             VStack(spacing: 20) {
                 Image(systemName: "location.north.circle.fill")
                     .font(.system(size: 64, weight: .light))
-                    .foregroundStyle(LocusTheme.accent)
+                    .foregroundStyle(DriftTheme.accent)
                     .symbolEffect(.pulse, options: .repeating.speed(0.4), isActive: appear)
                     .opacity(appear ? 1 : 0)
                     .scaleEffect(appear ? 1 : 0.85)
 
                 VStack(spacing: 10) {
-                    Text("Locus")
+                    Text("Drift")
                         .font(.system(size: 48, weight: .bold, design: .rounded))
                         .tracking(-0.5)
 
-                    Text("Teleport your location.\nNo computer required.")
+                    Text("Move your location.\nNo computer required.")
                         .font(.title3)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -223,8 +213,8 @@ struct SetupFlowView: View {
                 Text("Connect this iPhone")
                     .font(.title.weight(.bold))
                 Text(supportsOnDevicePairing
-                     ? "Locus needs a one-time pairing so it can set your location. You’ll confirm a short code in Settings."
-                     : "Import a pairing file from your computer — Locus uses it to set your location securely on this device.")
+                     ? "Drift needs a one-time pairing so it can set your location. You'll confirm a short code in Settings."
+                     : "Import a pairing file from your computer — Drift uses it to set your location securely on this device.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -235,7 +225,7 @@ struct SetupFlowView: View {
 
             if supportsOnDevicePairing {
                 PairOnDeviceView(mode: .embedded) {
-                    withAnimation { step = .vpn }
+                    withAnimation { step = .tunnel }
                 }
                 .environmentObject(pairing)
             } else {
@@ -249,7 +239,7 @@ struct SetupFlowView: View {
                     Button {
                         do {
                             try pairing.importPairingFromClipboard()
-                            withAnimation { step = .vpn }
+                            withAnimation { step = .tunnel }
                         } catch {
                             session.lastError = error.localizedDescription
                         }
@@ -259,7 +249,7 @@ struct SetupFlowView: View {
                             .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 16)
-                            .locusGlass(.interactive, in: Capsule())
+                            .driftGlass(.interactive, in: Capsule())
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
@@ -273,12 +263,12 @@ struct SetupFlowView: View {
     private var importPairingCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             stepRow(1, "On a Mac, run idevice_pair and create an RPPairing file.")
-            stepRow(2, "AirDrop / Share into Locus, or copy the plist text.")
-            stepRow(3, "Tap Import, or Paste from clipboard if the picker doesn’t work (LiveContainer).")
+            stepRow(2, "AirDrop / Share into Drift, or copy the plist text.")
+            stepRow(3, "Tap Import, or Paste from clipboard if the picker doesn't work (LiveContainer).")
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .locusGlass(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .driftGlass(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private func stepRow(_ n: Int, _ text: String) -> some View {
@@ -287,7 +277,7 @@ struct SetupFlowView: View {
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.black)
                 .frame(width: 22, height: 22)
-                .background(LocusTheme.accent, in: Circle())
+                .background(DriftTheme.accent, in: Circle())
             Text(text)
                 .font(.subheadline)
                 .foregroundStyle(.primary)
@@ -295,24 +285,22 @@ struct SetupFlowView: View {
         }
     }
 
-    // MARK: - LocalDevVPN
+    // MARK: - Clash Mi tunnel
 
-    private var vpnPage: some View {
+    private var tunnelPage: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 20)
 
             VStack(spacing: 22) {
                 Image(systemName: "lock.shield.fill")
                     .font(.system(size: 56, weight: .light))
-                    .foregroundStyle(LocusTheme.accent)
+                    .foregroundStyle(DriftTheme.accent)
 
                 VStack(spacing: 10) {
-                    Text(localDevVPNInstalled ? "Connect LocalDevVPN" : "One more app")
+                    Text("Turn on Clash Mi")
                         .font(.title.weight(.bold))
 
-                    Text(localDevVPNInstalled
-                         ? "LocalDevVPN is installed. Open it to turn on the private tunnel Locus needs, then come back here."
-                         : "LocalDevVPN creates a private tunnel Locus uses to talk to your phone’s location system. Install it, turn it on, then you’re ready to teleport.")
+                    Text("Drift talks to your phone's location system through a private loopback tunnel. Clash Mi (free, App Store) provides it with the loopback profile.")
                         .font(.body)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -320,17 +308,13 @@ struct SetupFlowView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 12) {
-                    if localDevVPNInstalled {
-                        tipRow(systemImage: "checkmark.circle.fill", title: "Installed", detail: "LocalDevVPN is on this iPhone.")
-                        tipRow(systemImage: "power.circle.fill", title: "Connect", detail: "Tap below to open it and start the tunnel. You’ll bounce back to Locus.")
-                    } else {
-                        tipRow(systemImage: "arrow.down.app.fill", title: "Install", detail: "Get LocalDevVPN from the App Store.")
-                        tipRow(systemImage: "power.circle.fill", title: "Connect", detail: "Open it and turn the VPN on. Leave the default IP alone.")
-                    }
-                    tipRow(systemImage: "wifi", title: "First teleport on Wi‑Fi", detail: "Start your first teleport while on Wi‑Fi. After that, it can keep working on cellular.")
+                    tipRow(systemImage: "arrow.down.app.fill", title: "Install", detail: "Get Clash Mi from the App Store (free).")
+                    tipRow(systemImage: "doc.badge.arrow.up", title: "Import the profile", detail: "Tap Copy profile link below, open Clash Mi → Import from clipboard.")
+                    tipRow(systemImage: "power.circle.fill", title: "Connect", detail: "Flip the switch on and keep the mode on Rule. Leave the tunnel IP at 10.7.0.1.")
+                    tipRow(systemImage: "wifi", title: "First drift on Wi-Fi", detail: "Start your first drift while on Wi-Fi. After that, it can keep working on cellular.")
                 }
                 .padding(18)
-                .locusGlass(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .driftGlass(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
             .padding(.horizontal, 24)
 
@@ -338,26 +322,23 @@ struct SetupFlowView: View {
 
             VStack(spacing: 12) {
                 Button {
-                    if localDevVPNInstalled {
-                        LocalDevVPN.openInstalled()
-                    } else {
-                        LocalDevVPN.openAppStore()
-                    }
+                    UIPasteboard.general.string = Self.clashMiProfileURL
+                    Haptics.success()
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: localDevVPNInstalled ? "lock.shield.fill" : "apple.logo")
-                        Text(localDevVPNInstalled ? "Open LocalDevVPN" : "Get LocalDevVPN")
+                        Image(systemName: "doc.on.doc")
+                        Text("Copy profile link")
                             .fontWeight(.semibold)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
                     .foregroundStyle(.primary)
-                    .locusGlass(.interactive, in: Capsule())
+                    .driftGlass(.interactive, in: Capsule())
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
 
-                primaryButton("I’ve connected it — continue") {
+                primaryButton("I've connected it — continue") {
                     onFinished()
                 }
             }
@@ -370,7 +351,7 @@ struct SetupFlowView: View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: systemImage)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(LocusTheme.accent)
+                .foregroundStyle(DriftTheme.accent)
                 .frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -392,18 +373,18 @@ struct SetupFlowView: View {
                 .foregroundStyle(.black)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-                .background(Capsule().fill(LocusTheme.accent))
+                .background(Capsule().fill(DriftTheme.accent))
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableButtonStyle())
     }
 }
 
 // MARK: - Gate
 
 enum SetupGate {
-    static let defaultsKey = "locus.setupComplete"
-    static let inProgressKey = "locus.setupInProgress"
+    static let defaultsKey = "drift.setupComplete"
+    static let inProgressKey = "drift.setupInProgress"
 
     static var isComplete: Bool {
         UserDefaults.standard.bool(forKey: defaultsKey)
@@ -422,10 +403,10 @@ enum SetupGate {
         UserDefaults.standard.set(false, forKey: inProgressKey)
     }
 
-    /// Already paired *during* this walkthrough → LocalDevVPN page.
-    /// Fresh install → welcome. Already-paired upgrades are handled in `LocusApp`.
+    /// Already paired *during* this walkthrough → tunnel page.
+    /// Fresh install → welcome. Already-paired upgrades are handled in `DriftApp`.
     static func initialStep(hasPairingFile: Bool) -> SetupFlowView.Step {
-        if hasPairingFile, isInProgress { return .vpn }
+        if hasPairingFile, isInProgress { return .tunnel }
         return .welcome
     }
 }

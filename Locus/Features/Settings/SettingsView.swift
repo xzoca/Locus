@@ -6,12 +6,13 @@ struct SettingsView: View {
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.dismiss) private var dismiss
 
+    /// Swap in your own tip jar (GitHub Sponsors, Ko-fi, Revolut.me…) — one line.
+    static let donationURL = URL(string: "https://github.com/xzoca/Locus")!
+
     @State private var showImporter = false
     @State private var showPairOnDevice = false
     @State private var showNameEasterEgg = false
     @State private var tunnelIP = TunnelConfig.targetIP
-    @State private var localDevVPNInstalled = LocalDevVPN.isInstalled
-    @Environment(\.scenePhase) private var scenePhase
 
     private var supportsOnDevicePairing: Bool {
         if #available(iOS 27.0, *) { return true }
@@ -32,7 +33,7 @@ struct SettingsView: View {
                         Text(pairing.hasPairingFile ? "RPPairing file installed" : "No pairing file")
                     } icon: {
                         Image(systemName: pairing.hasPairingFile ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(pairing.hasPairingFile ? LocusTheme.statusGood : LocusTheme.statusWarn)
+                            .foregroundStyle(pairing.hasPairingFile ? DriftTheme.statusGood : DriftTheme.accent)
                     }
 
                     if supportsOnDevicePairing {
@@ -60,8 +61,8 @@ struct SettingsView: View {
                     Text("Developer pairing")
                 } footer: {
                     Text(supportsOnDevicePairing
-                         ? "On iOS 27, use Pair on this iPhone — no computer. Locus advertises a pairable host; confirm the 6-digit code under Settings › Privacy & Security › Developer Mode › Pair with Host. On older iOS, import an RPPairing file from idevice_pair (not a SideStore lockdown .mobiledevicepairing). LiveContainer: enable Fix File Picker on Locus, or use Paste / Share → LiveContainer → Locus."
-                         : "Import an RPPairing file from idevice_pair (not a SideStore lockdown .mobiledevicepairing). If the file picker fails (common in LiveContainer), enable Fix File Picker on the app, share the file into LiveContainer → Locus, or copy the plist and use Paste.")
+                         ? "On iOS 27, use Pair on this iPhone — no computer. Drift advertises a pairable host; confirm the 6-digit code under Settings › Privacy & Security › Developer Mode › Pair with Host. On older iOS, import an RPPairing file from idevice_pair (not a SideStore lockdown .mobiledevicepairing). LiveContainer: enable Fix File Picker on Drift, or use Paste / Share → LiveContainer → Drift."
+                         : "Import an RPPairing file from idevice_pair (not a SideStore lockdown .mobiledevicepairing). If the file picker fails (common in LiveContainer), enable Fix File Picker on the app, share the file into LiveContainer → Drift, or copy the plist and use Paste.")
                 }
 
                 Section {
@@ -72,28 +73,16 @@ struct SettingsView: View {
                             TunnelConfig.setTargetIP(tunnelIP)
                         }
                     LabeledContent("Status") {
-                        Text(LocalDevVPN.isConnected ? "Connected" : "Not connected")
-                            .foregroundStyle(LocalDevVPN.isConnected ? LocusTheme.statusGood : LocusTheme.statusWarn)
+                        Text(TunnelStatus.isConnected ? "Connected" : "Not connected")
+                            .foregroundStyle(TunnelStatus.isConnected ? DriftTheme.statusGood : DriftTheme.accent)
                     }
                     Button("Save tunnel IP") {
                         TunnelConfig.setTargetIP(tunnelIP)
                     }
-                    Button {
-                        if localDevVPNInstalled {
-                            LocalDevVPN.openInstalled()
-                        } else {
-                            LocalDevVPN.openAppStore()
-                        }
-                    } label: {
-                        Label(
-                            localDevVPNInstalled ? "Open LocalDevVPN" : "Get LocalDevVPN (App Store)",
-                            systemImage: localDevVPNInstalled ? "lock.shield.fill" : "arrow.down.app.fill"
-                        )
-                    }
                 } header: {
                     Text("Tunnel")
                 } footer: {
-                    Text("Connect LocalDevVPN before teleporting. Default tunnel IP is 10.7.0.1. Start a spoof on Wi‑Fi first; it can keep working on cellular afterward.")
+                    Text("Drift routes 10.7.0.1 through a loopback VPN tunnel. Connect Clash Mi (mode: Rule) before drifting — the app detects the tunnel automatically. First drift on Wi-Fi; it keeps working on cellular afterward.")
                 }
 
                 Section("Privacy") {
@@ -102,10 +91,27 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                Section("Support") {
+                    Button {
+                        UIPasteboard.general.string = Self.donationURL.absoluteString
+                        Haptics.success()
+                    } label: {
+                        Label("Copy donation link", systemImage: "heart.fill")
+                    }
+                    LabeledContent("Link") {
+                        Text(Self.donationURL.absoluteString)
+                            .font(.caption.monospaced())
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                } footer: {
+                    Text("Drift is free and stays free. This link is the tip jar.")
+                }
+
                 Section("About") {
                     LabeledContent("Version", value: appVersion)
                     LabeledContent("Engine", value: "idevice DVT location simulation")
-                    Text("Locus is free and open source (MIT). Location injection uses the MIT-licensed idevice FFI.")
+                    Text("Drift is free and open source (MIT). Based on Locus by ChrisMack32. Location injection uses the MIT-licensed idevice FFI.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -114,7 +120,7 @@ struct SettingsView: View {
                     Button {
                         showNameEasterEgg = true
                     } label: {
-                        Text("locus, n. — a place. From the Latin for where you are.")
+                        Text("drift, v. — to move, effortlessly, exactly where you mean to.")
                             .font(.footnote.italic())
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -154,15 +160,7 @@ struct SettingsView: View {
                     .environmentObject(pairing)
             }
             .fullScreenCover(isPresented: $showNameEasterEgg) {
-                LocusEasterEggView()
-            }
-            .onAppear {
-                localDevVPNInstalled = LocalDevVPN.isInstalled
-            }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active {
-                    localDevVPNInstalled = LocalDevVPN.isInstalled
-                }
+                DriftEasterEggView()
             }
         }
     }
@@ -205,7 +203,7 @@ struct PlacesView: View {
 
                 Section("Recents") {
                     if session.recents.isEmpty {
-                        Text("Teleports show up here.")
+                        Text("Drifts show up here.")
                             .foregroundStyle(.secondary)
                     }
                     ForEach(session.recents) { place in
@@ -241,7 +239,7 @@ struct PlacesView: View {
                     placeToRename = nil
                 }
             } message: {
-                Text("Choose a name you’ll recognize later.")
+                Text("Choose a name you'll recognize later.")
             }
         }
     }
