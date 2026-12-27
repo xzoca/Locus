@@ -1,24 +1,63 @@
 import SwiftUI
 
-enum LocusTheme {
-    static let accent = Color(red: 0.35, green: 0.78, blue: 0.72)
-    static let accentSecondary = Color(red: 0.95, green: 0.55, blue: 0.28)
-    static let danger = Color(red: 0.92, green: 0.32, blue: 0.36)
-    static let panelStroke = Color.white.opacity(0.12)
-    static let statusGood = Color(red: 0.30, green: 0.86, blue: 0.55)
-    static let statusWarn = Color(red: 0.98, green: 0.78, blue: 0.28)
-    static let statusBad = Color(red: 0.92, green: 0.32, blue: 0.36)
+/// Drift design system: true black, white type, hairline strokes,
+/// and exactly one accent — ember. Everything else is monochrome.
+enum DriftTheme {
+    /// Ember orange — the single accent. Reserved for "live" actions:
+    /// Teleport, the active session dot, route line, selection states.
+    static let accent = Color(red: 1.0, green: 0.42, blue: 0.0)
+
+    /// Inverted white — the End Session control. Maximum contrast, unmissable.
+    static let danger = Color.white
+
+    /// Bright white — drawn paths and secondary highlights.
+    static let accentSecondary = Color.white.opacity(0.85)
+
+    static let panelStroke = Color.white.opacity(0.10)
+
+    /// Live session / success dot.
+    static let statusGood = accent
+
+    /// Neutral attention (connecting, tunnel off).
+    static let statusWarn = Color.white.opacity(0.55)
+
+    /// Session dropped / implausible speed.
+    static let statusBad = Color(red: 1.0, green: 0.27, blue: 0.23)
 }
 
-enum LocusGlassStyle {
+enum Haptics {
+    static func tap(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .medium) {
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
+    }
+
+    static func success() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    static func warning() {
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    }
+}
+
+/// Press physics for the big buttons — springs back with a tiny scale + fade.
+struct PressableButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
+            .opacity(configuration.isPressed ? 0.85 : 1.0)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+enum DriftGlassStyle {
     case regular
     case clear
     case interactive
 }
 
 /// Liquid Glass on iOS 26+; material fallback earlier.
-struct LocusGlassModifier<S: Shape>: ViewModifier {
-    var style: LocusGlassStyle
+struct DriftGlassModifier<S: Shape>: ViewModifier {
+    var style: DriftGlassStyle
     var shape: S
     var tint: Color?
 
@@ -36,7 +75,7 @@ struct LocusGlassModifier<S: Shape>: ViewModifier {
                         shape.fill(tint.opacity(0.55))
                     }
                 }
-                .overlay(shape.stroke(LocusTheme.panelStroke, lineWidth: 1))
+                .overlay(shape.stroke(DriftTheme.panelStroke, lineWidth: 1))
                 .contentShape(shape)
         }
     }
@@ -51,15 +90,15 @@ struct LocusGlassModifier<S: Shape>: ViewModifier {
 }
 
 extension View {
-    func locusGlass<S: Shape>(
-        _ style: LocusGlassStyle = .regular,
+    func driftGlass<S: Shape>(
+        _ style: DriftGlassStyle = .regular,
         tint: Color? = nil,
         in shape: S
     ) -> some View {
-        modifier(LocusGlassModifier(style: style, shape: shape, tint: tint))
+        modifier(DriftGlassModifier(style: style, shape: shape, tint: tint))
     }
 
-    func locusGlass(_ style: LocusGlassStyle = .regular, tint: Color? = nil) -> some View {
-        locusGlass(style, tint: tint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    func driftGlass(_ style: DriftGlassStyle = .regular, tint: Color? = nil) -> some View {
+        driftGlass(style, tint: tint, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }

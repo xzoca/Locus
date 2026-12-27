@@ -1,6 +1,6 @@
-name: Locus
+name: Drift
 options:
-  bundleIdPrefix: com.chrismack
+  bundleIdPrefix: com.mark
   deploymentTarget:
     iOS: "18.0"
   xcodeVersion: "16.0"
@@ -11,13 +11,13 @@ options:
       file: true
 settings:
   base:
-    # Set your Apple Developer Team ID to build from source (see README).
+    # Set your Apple Developer Team ID to build from source (see SETUP.md).
     DEVELOPMENT_TEAM: ""
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
 targets:
-  Locus:
+  Drift:
     type: application
     platform: iOS
     sources:
@@ -31,12 +31,12 @@ targets:
         buildPhase: none
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.chrismack.locus
-        PRODUCT_NAME: Locus
-        MARKETING_VERSION: "1.0.3"
-        CURRENT_PROJECT_VERSION: "4"
+        PRODUCT_BUNDLE_IDENTIFIER: com.mark.drift
+        PRODUCT_NAME: Drift
+        MARKETING_VERSION: "2.0.0"
+        CURRENT_PROJECT_VERSION: "1"
         INFOPLIST_FILE: Locus/Resources/Info.plist
-        CODE_SIGN_ENTITLEMENTS: Locus/Resources/Locus.entitlements
+        CODE_SIGN_ENTITLEMENTS: Locus/Resources/Drift.entitlements
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ""
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
