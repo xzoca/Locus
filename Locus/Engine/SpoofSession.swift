@@ -5,7 +5,7 @@ import UIKit
 import UserNotifications
 
 enum TravelMode: String, CaseIterable, Identifiable {
-    case walk, run, cycle, drive
+    case walk, run, cycle, drive, train, plane
 
     var id: String { rawValue }
 
@@ -15,6 +15,8 @@ enum TravelMode: String, CaseIterable, Identifiable {
         case .run: return "Run"
         case .cycle: return "Cycle"
         case .drive: return "Drive"
+        case .train: return "Train"
+        case .plane: return "Plane"
         }
     }
 
@@ -24,25 +26,59 @@ enum TravelMode: String, CaseIterable, Identifiable {
         case .run: return "figure.run"
         case .cycle: return "bicycle"
         case .drive: return "car.fill"
+        case .train: return "tram.fill"
+        case .plane: return "airplane"
         }
     }
 
     /// Base meters per second before natural variation.
     var baseSpeed: CLLocationSpeed {
         switch self {
-        case .walk: return 1.4
-        case .run: return 3.3
-        case .cycle: return 6.5
-        case .drive: return 13.4
+        case .walk: return 1.4       // ~3 mph
+        case .run: return 3.3        // ~7 mph
+        case .cycle: return 6.5      // ~15 mph
+        case .drive: return 13.4     // ~30 mph
+        case .train: return 36.0     // ~80 mph
+        case .plane: return 240.0    // ~537 mph
+        }
+    }
+
+    /// Above this (m/s), apps that sanity-check motion start doubting the fix.
+    var maxPlausibleSpeed: CLLocationSpeed {
+        switch self {
+        case .walk: return 3.5
+        case .run: return 6.5
+        case .cycle: return 13.5
+        case .drive: return 65.0     // ~145 mph
+        case .train: return 80.0     // ~180 mph
+        case .plane: return 300.0    // ~670 mph
         }
     }
 
     var mkTransportType: MKDirectionsTransportType {
         switch self {
         case .walk, .run: return .walking
-        case .cycle, .drive: return .automobile
+        case .cycle, .drive, .train, .plane: return .automobile
         }
     }
+}
+
+enum SpeedUnit: String, CaseIterable, Identifiable {
+    case mph, kmh
+
+    var id: String { rawValue }
+
+    var label: String { rawValue.uppercased() }
+
+    var factorFromMPS: Double {
+        switch self {
+        case .mph: return 2.23694
+        case .kmh: return 3.6
+        }
+    }
+
+    func fromMPS(_ value: Double) -> Double { value * factorFromMPS }
+    func toMPS(_ value: Double) -> Double { value / factorFromMPS }
 }
 
 enum SpoofStatus: Equatable {
@@ -79,6 +115,16 @@ final class SpoofSession: ObservableObject {
     @Published var isBusy = false
     @Published var joystickActive = false
 
+    // MARK: Speed control
+
+    /// 0.5×–3× on top of the mode's base speed.
+    @Published var speedMultiplier: Double = 1.0
+    /// Exact override in `speedUnit` — beats the multiplier when set.
+    @Published var customSpeed: Double?
+    @Published var speedUnit: SpeedUnit = .mph
+    /// Set briefly after a successful stop, for the "Location restored" flash.
+    @Published var lastRestoredAt: Date?
+
     @Published var favorites: [SavedPlace] = []
     @Published var recents: [SavedPlace] = []
 
@@ -90,8 +136,8 @@ final class SpoofSession: ObservableObject {
     private var joystickVector: CGVector = .zero
     private let locationKeeper = BackgroundKeepAlive()
 
-    private let favoritesKey = "locus.favorites"
-    private let recentsKey = "locus.recents"
+    private let favoritesKey = "drift.favorites"
+    private let recentsKey = "drift.recents"
 
     init() {
         favorites = SavedPlace.load(key: favoritesKey)
@@ -102,6 +148,23 @@ final class SpoofSession: ObservableObject {
         if case .active = status { return true }
         if case .reconnecting = status { return true }
         return false
+    }
+
+    /// The speed routes and the joystick actually move at, in m/s.
+    /// Exact custom speed wins; otherwise base × multiplier.
+    var effectiveSpeed: CLLocationSpeed {
+        if let custom = customSpeed {
+            return max(0.3, speedUnit.toMPS(custom))
+        }
+        return max(0.3, travelMode.baseSpeed * speedMultiplier)
+    }
+
+    /// Ban-guard: text when the current speed is implausible for the mode.
+    var speedWarning: String? {
+        let speed = effectiveSpeed
+        guard speed > travelMode.maxPlausibleSpeed else { return nil }
+        let mph = Int(round(SpeedUnit.mph.fromMPS(speed)))
+        return "\(mph) mph is unrealistic for \(travelMode.title.lowercased()) — apps may flag it."
     }
 
     func teleport(to coordinate: CLLocationCoordinate2D, pairing: PairingStore) {
@@ -126,6 +189,7 @@ final class SpoofSession: ObservableObject {
         case .success:
             simulated = nil
             status = .idle
+            lastRestoredAt = Date()
             endBackground()
             // Keep location updates running so the map puck / locate button
             // can return to the real GPS fix (not the leftover pin).
@@ -154,7 +218,7 @@ final class SpoofSession: ObservableObject {
         }
         let start = simulated ?? pin ?? locationKeeper.lastKnownCoordinate
         guard let start else {
-            lastError = "Drop a pin or teleport somewhere before using the joystick."
+            lastError = "Drop a pin or drift somewhere before using the joystick."
             return
         }
         if simulated == nil {
@@ -184,7 +248,6 @@ final class SpoofSession: ObservableObject {
         guard pairing.hasPairingFile, coordinates.count >= 2 else { return }
         routeTask?.cancel()
         stopJoystick()
-        let mode = travelMode
         routeTask = Task { [weak self] in
             guard let self else { return }
             var previous = coordinates[0]
@@ -193,11 +256,12 @@ final class SpoofSession: ObservableObject {
             }
             for next in coordinates.dropFirst() {
                 if Task.isCancelled { break }
+                // Live speed: mode, multiplier and custom speed are re-read every
+                // leg, so turning the dial mid-route applies on the next leg.
+                let speed = max(0.8, self.effectiveSpeed * Double.random(in: 0.88...1.12))
                 let distance = CLLocation(latitude: previous.latitude, longitude: previous.longitude)
                     .distance(from: CLLocation(latitude: next.latitude, longitude: next.longitude))
-                var speed = mode.baseSpeed * Double.random(in: 0.88...1.12)
-                speed = max(0.8, speed)
-                let stepMeters: CLLocationDistance = min(12, max(4, speed * 0.5))
+                let stepMeters: CLLocationDistance = min(60, max(4, speed * 0.5))
                 let steps = max(1, Int(ceil(distance / stepMeters)))
                 for i in 1...steps {
                     if Task.isCancelled { break }
@@ -329,7 +393,7 @@ final class SpoofSession: ObservableObject {
         guard magnitude > 0.08 else { return }
         let nx = joystickVector.dx / magnitude
         let ny = -joystickVector.dy / magnitude
-        let speed = travelMode.baseSpeed * min(1.0, magnitude) * Double.random(in: 0.9...1.1)
+        let speed = effectiveSpeed * min(1.0, magnitude) * Double.random(in: 0.9...1.1)
         let dt = 0.25
         let meters = speed * dt
         let next = offset(coordinate: current, eastMeters: nx * meters, northMeters: ny * meters)
@@ -415,7 +479,7 @@ final class SpoofSession: ObservableObject {
     private func postDropNotification(_ message: String) {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         let content = UNMutableNotificationContent()
-        content.title = "Locus spoof dropped"
+        content.title = "Drift session dropped"
         content.body = message
         content.sound = .default
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)

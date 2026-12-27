@@ -3,6 +3,7 @@ import Foundation
 import MapKit
 
 enum RouteBuilder {
+    /// Road route via MapKit. Planes skip this — they fly a direct line.
     static func roadRoute(
         from start: CLLocationCoordinate2D,
         to end: CLLocationCoordinate2D,
@@ -17,9 +18,31 @@ enum RouteBuilder {
         let directions = MKDirections(request: request)
         let response = try await directions.calculate()
         guard let route = response.routes.first else {
-            throw NSError(domain: "Locus", code: 1, userInfo: [NSLocalizedDescriptionKey: "No route found"])
+            throw NSError(domain: "Drift", code: 1, userInfo: [NSLocalizedDescriptionKey: "No route found"])
         }
         return sample(polyline: route.polyline, every: 12)
+    }
+
+    /// Great-circle style straight line — flights don't follow roads.
+    static func directRoute(
+        from start: CLLocationCoordinate2D,
+        to end: CLLocationCoordinate2D,
+        sampleEvery meters: CLLocationDistance = 2000
+    ) -> [CLLocationCoordinate2D] {
+        let distance = CLLocation(latitude: start.latitude, longitude: start.longitude)
+            .distance(from: CLLocation(latitude: end.latitude, longitude: end.longitude))
+        guard distance > meters * 2 else { return [start, end] }
+        let steps = Int(ceil(distance / meters))
+        var points: [CLLocationCoordinate2D] = []
+        points.reserveCapacity(steps + 1)
+        for i in 0...steps {
+            let t = Double(i) / Double(steps)
+            points.append(CLLocationCoordinate2D(
+                latitude: start.latitude + (end.latitude - start.latitude) * t,
+                longitude: start.longitude + (end.longitude - start.longitude) * t
+            ))
+        }
+        return points
     }
 
     static func sample(polyline: MKPolyline, every meters: CLLocationDistance) -> [CLLocationCoordinate2D] {
@@ -54,7 +77,7 @@ enum GPXCodec {
         let data = try Data(contentsOf: url)
         let text = String(decoding: data, as: UTF8.self)
         var coords: [CLLocationCoordinate2D] = []
-        let pattern = #"lat="([^"]+)"[^>]*lon="([^"]+)""#
+        let pattern = #"lat="([^"]+)"[^"]*lon="([^"]+)""#
         let regex = try NSRegularExpression(pattern: pattern)
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
         regex.enumerateMatches(in: text, range: range) { match, _, _ in
@@ -67,7 +90,7 @@ enum GPXCodec {
         }
         // Also support lon before lat
         if coords.isEmpty {
-            let alt = #"lon="([^"]+)"[^>]*lat="([^"]+)""#
+            let alt = #"lon="([^"]+)"[^"]*lat="([^"]+)""#
             let altRegex = try NSRegularExpression(pattern: alt)
             altRegex.enumerateMatches(in: text, range: range) { match, _, _ in
                 guard let match,
@@ -79,15 +102,15 @@ enum GPXCodec {
             }
         }
         guard !coords.isEmpty else {
-            throw NSError(domain: "Locus", code: 2, userInfo: [NSLocalizedDescriptionKey: "No track points found in GPX"])
+            throw NSError(domain: "Drift", code: 2, userInfo: [NSLocalizedDescriptionKey: "No track points found in GPX"])
         }
         return coords
     }
 
-    static func export(_ coordinates: [CLLocationCoordinate2D], name: String = "Locus Route") -> String {
+    static func export(_ coordinates: [CLLocationCoordinate2D], name: String = "Drift Route") -> String {
         var body = """
         <?xml version="1.0" encoding="UTF-8"?>
-        <gpx version="1.1" creator="Locus" xmlns="http://www.topografix.com/GPX/1/1">
+        <gpx version="1.1" creator="Drift" xmlns="http://www.topografix.com/GPX/1/1">
           <trk>
             <name>\(name)</name>
             <trkseg>

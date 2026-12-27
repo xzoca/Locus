@@ -20,7 +20,7 @@ final class PairingStore: ObservableObject {
                 types.append(t)
             }
         }
-        if let custom = UTType("com.chrismack.locus.rppairing") {
+        if let custom = UTType("com.mark.drift.rppairing") {
             types.append(custom)
         }
         return types
@@ -121,7 +121,7 @@ enum PairingImportError: LocalizedError {
         case .emptyClipboard:
             return "Clipboard is empty. Copy your RPPairing plist text (or the file), then try Paste again."
         case .invalidContents:
-            return "That doesn’t look like an RPPairing plist. Copy the full pairing file contents and try again."
+            return "That doesn't look like an RPPairing plist. Copy the full pairing file contents and try again."
         }
     }
 }

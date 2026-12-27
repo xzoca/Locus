@@ -1,5 +1,6 @@
+import Darwin
 import Foundation
-import idevice
+import UIKit
 
 enum LocationEngineError: LocalizedError {
     case invalidIP
@@ -15,9 +16,9 @@ enum LocationEngineError: LocalizedError {
         switch self {
         case .invalidIP: return "Tunnel IP is invalid. Check Settings → Tunnel IP (usually 10.7.0.1)."
         case .pairingRead: return "Could not read the RPPairing file. Generate one with idevice_pair in RPPairing mode."
-        case .tunnelCreate: return "Could not open the developer tunnel. Is LocalDevVPN connected on Wi‑Fi?"
+        case .tunnelCreate: return "Could not open the developer tunnel. Is Clash Mi connected (mode: Rule) on Wi-Fi?"
         case .remoteServer: return "Connected to the tunnel but RemoteXPC handshake failed."
-        case .simulationCreate: return "Could not open Apple’s location simulation service."
+        case .simulationCreate: return "Could not open Apple's location simulation service."
         case .locationSet: return "Failed to set simulated coordinates."
         case .locationClear: return "Failed to clear simulated location."
         case .notActive: return "No active simulation session."
@@ -38,9 +39,9 @@ enum LocationEngineError: LocalizedError {
     }
 }
 
-/// Thin Swift wrapper around idevice’s DVT location simulation (injects into locationd).
+/// Thin Swift wrapper around idevice's DVT location simulation (injects into locationd).
 enum LocationEngine {
-    private static let queue = DispatchQueue(label: "com.chrismack.locus.location", qos: .userInitiated)
+    private static let queue = DispatchQueue(label: "com.mark.drift.location", qos: .userInitiated)
 
     private static var adapter: OpaquePointer?
     private static var handshake: OpaquePointer?
@@ -124,7 +125,7 @@ enum LocationEngine {
                 tunnel_create_rppairing(
                     $0,
                     socklen_t(MemoryLayout<sockaddr_in>.stride),
-                    "LocusLocation",
+                    "DriftLocation",
                     pairingHandle,
                     nil,
                     nil,
