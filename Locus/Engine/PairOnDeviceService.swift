@@ -62,7 +62,7 @@ final class PairOnDeviceService: ObservableObject {
                 Self.runBlockingAccept(outputPath: outputPath, box: box)
             }
         }
-        worker?.name = "locus.pairable-host"
+        worker?.name = "drift.pairable-host"
         worker?.qualityOfService = .userInitiated
         worker?.start()
     }
@@ -102,13 +102,13 @@ final class PairOnDeviceService: ObservableObject {
             minVer: minVer
         )
         phase = .advertising
-        NSLog("[Locus] listening on %u, Bonjour id=%@", port, serviceIdentifier)
+        NSLog("[Drift] listening on %u, Bonjour id=%@", port, serviceIdentifier)
     }
 
     fileprivate func handleConnected() {
         phase = .deviceConnected
         Self.postPlainNotification(
-            title: "Locus connected",
+            title: "Drift connected",
             body: "Generating pairing code…"
         )
     }
@@ -125,8 +125,8 @@ final class PairOnDeviceService: ObservableObject {
         phase = .succeeded
         teardown()
         Self.postPlainNotification(
-            title: "Locus paired",
-            body: "RPPairing is ready. Connect LocalDevVPN, then teleport."
+            title: "Drift paired",
+            body: "RPPairing is ready. Connect Clash Mi, then drift."
         )
     }
 
@@ -146,7 +146,7 @@ final class PairOnDeviceService: ObservableObject {
         keepAlive.start()
         audioKeepAlive.start()
         guard backgroundTask == .invalid else { return }
-        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "locus.pairable-host") { [weak self] in
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "drift.pairable-host") { [weak self] in
             self?.endKeepAlive()
         }
     }
@@ -166,13 +166,13 @@ final class PairOnDeviceService: ObservableObject {
 
     private static func postPINNotification(_ pin: String) {
         let content = UNMutableNotificationContent()
-        content.title = "Locus pairing code"
+        content.title = "Drift pairing code"
         content.body = pin
         content.sound = .default
         if #available(iOS 15.0, *) {
             content.interruptionLevel = .timeSensitive
         }
-        let request = UNNotificationRequest(identifier: "locus.pairing.pin", content: content, trigger: nil)
+        let request = UNNotificationRequest(identifier: "drift.pairing.pin", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
 
@@ -181,12 +181,12 @@ final class PairOnDeviceService: ObservableObject {
         content.title = title
         content.body = body
         content.sound = .default
-        let request = UNNotificationRequest(identifier: "locus.pairing.status.\(UUID().uuidString)", content: content, trigger: nil)
+        let request = UNNotificationRequest(identifier: "drift.pairing.status.\(UUID().uuidString)", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
 
     private static func runBlockingAccept(outputPath: String, box: PairCallbackBox) {
-        let name = "Locus"
+        let name = "Drift"
         let model = "Mac17,7"
 
         var outFile: OpaquePointer?
@@ -304,7 +304,7 @@ private func listeningTrampoline(
     let values = (
         port,
         serviceIdentifier.map { String(cString: $0) } ?? "",
-        name.map { String(cString: $0) } ?? "Locus",
+        name.map { String(cString: $0) } ?? "Drift",
         model.map { String(cString: $0) } ?? "Mac17,7",
         authTag.map { String(cString: $0) } ?? "",
         ver.map { String(cString: $0) } ?? "26",

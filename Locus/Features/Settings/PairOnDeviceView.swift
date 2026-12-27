@@ -77,7 +77,7 @@ struct PairOnDeviceView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("No computer needed")
                 .font(.title2.weight(.bold))
-            Text("Locus advertises a pairable host. iOS connects from Developer Mode, then Locus shows a 6-digit code for you to type.")
+            Text("Drift advertises a pairable host. iOS connects from Developer Mode, then Drift shows a 6-digit code for you to type.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
@@ -87,7 +87,7 @@ struct PairOnDeviceView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Follow these steps")
                 .font(.headline)
-            Text("Keep Locus open. You’ll leave briefly for Settings, then come back with a code.")
+            Text("Keep Drift open. You'll leave briefly for Settings, then come back with a code.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
@@ -97,12 +97,12 @@ struct PairOnDeviceView: View {
         VStack(alignment: .leading, spacing: 12) {
             step(1, "Tap Start pairing and allow Local Network + Location when asked.")
             step(2, "Allow notifications — the code can appear as a banner over Settings.")
-            step(3, "Open Settings › Privacy & Security › Developer Mode › Pair with Locus → Pair.")
-            step(4, "Enter your unlock passcode first. On the next prompt, type Locus’s 6-digit code.")
+            step(3, "Open Settings › Privacy & Security › Developer Mode › Pair with Drift → Pair.")
+            step(4, "Enter your unlock passcode first. On the next prompt, type Drift's 6-digit code.")
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .locusGlass(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .driftGlass(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func step(_ n: Int, _ text: String) -> some View {
@@ -111,7 +111,7 @@ struct PairOnDeviceView: View {
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.black)
                 .frame(width: 22, height: 22)
-                .background(LocusTheme.accent, in: Circle())
+                .background(DriftTheme.accent, in: Circle())
             Text(text)
                 .font(.subheadline)
                 .foregroundStyle(.primary)
@@ -120,16 +120,16 @@ struct PairOnDeviceView: View {
 
     private var tipCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("If the code isn’t here yet", systemImage: "lightbulb.fill")
+            Label("If the code isn't here yet", systemImage: "lightbulb.fill")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(LocusTheme.accentSecondary)
-            Text("Keep the app listening while you confirm in Developer Mode. Don’t force-quit. If “Pair with Locus” vanishes, stop/start pairing and reopen Developer Mode.")
+                .foregroundStyle(.primary)
+            Text("Keep the app listening while you confirm in Developer Mode. Don't force-quit. If \"Pair with Drift\" vanishes, stop/start pairing and reopen Developer Mode.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LocusTheme.accentSecondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(DriftTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     @ViewBuilder
@@ -143,7 +143,7 @@ struct PairOnDeviceView: View {
                 ProgressView()
                 Text("Waiting for Settings…")
                     .font(.headline)
-                Text("In Developer Mode tap Pair with Locus → Pair.")
+                Text("In Developer Mode tap Pair with Drift → Pair.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -162,7 +162,7 @@ struct PairOnDeviceView: View {
                     .font(.system(size: 48, weight: .bold, design: .rounded))
                     .tracking(10)
                     .monospacedDigit()
-                    .foregroundStyle(LocusTheme.accent)
+                    .foregroundStyle(DriftTheme.accent)
                     .textSelection(.enabled)
                 Text("Second prompt only — after your unlock passcode.")
                     .font(.caption)
@@ -171,19 +171,19 @@ struct PairOnDeviceView: View {
             case .succeeded:
                 Image(systemName: "checkmark.seal.fill")
                     .font(.largeTitle)
-                    .foregroundStyle(LocusTheme.statusGood)
+                    .foregroundStyle(DriftTheme.statusGood)
                 Text("Paired")
                     .font(.title3.weight(.bold))
                 Text(mode == .embedded
-                     ? "Next we’ll set up LocalDevVPN."
-                     : "RPPairing file saved. Connect LocalDevVPN, then teleport.")
+                     ? "Next we'll set up Clash Mi."
+                     : "RPPairing file saved. Connect Clash Mi, then drift.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             case .failed(let message):
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.largeTitle)
-                    .foregroundStyle(LocusTheme.statusWarn)
+                    .foregroundStyle(DriftTheme.statusBad)
                 Text("Pairing failed")
                     .font(.title3.weight(.bold))
                 Text(message)
@@ -194,7 +194,7 @@ struct PairOnDeviceView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(24)
-        .locusGlass(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .driftGlass(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     @ViewBuilder
@@ -210,7 +210,7 @@ struct PairOnDeviceView: View {
                     .foregroundStyle(.black)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(Capsule().fill(LocusTheme.accent))
+                    .background(Capsule().fill(DriftTheme.accent))
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -227,7 +227,7 @@ struct PairOnDeviceView: View {
                     .foregroundStyle(.black)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(Capsule().fill(LocusTheme.accent))
+                    .background(Capsule().fill(DriftTheme.accent))
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -236,7 +236,7 @@ struct PairOnDeviceView: View {
                 switch host.phase {
                 case .awaitingPIN: return "Type the code above into the second Settings prompt."
                 case .deviceConnected: return "Connected — code coming next."
-                default: return "Waiting for iOS to connect… don’t force-quit Locus."
+                default: return "Waiting for iOS to connect… don't force-quit Drift."
                 }
             }())
                 .font(.caption)
